@@ -680,8 +680,11 @@ class Run:
         record = self.record_path(step, item)
         if not entry.get("released"):
             entry.update(released=now())
+            if self.has_packet(step, item):
+                entry["packet"] = {"path": self.packet_path(step, item).relative_to(self.records).as_posix(),
+                                   "model_class": self.model(step) if step != QUICK_STEP else None}
             self.save()
-            self.log("release", step=step, item=item)
+            self.log("release", step=step, item=item, **({"packet": entry["packet"]} if "packet" in entry else {}))
         if not record.exists():
             record.parent.mkdir(parents=True, exist_ok=True)
             record.write_text(template(self.label(step, item), text, self.spec(step)))
@@ -714,6 +717,7 @@ class Run:
         if self.spec(step).get("packet"):
             print(f"Packet: {self.packet_path(step, item)}")
             print("Read the packet, and do its work yourself, without subagents.")
+            print(f"Log the execution with `record-packet --item {self.key(step, item)}` before submitting. See Models in SKILL.md.")
             print(f"Then run: {submit}")
             return
         if self.has_packet(step, item):
@@ -721,6 +725,7 @@ class Run:
             print("Give the packet to a subagent. The reply goes in the record above."
                   + (" This step has one packet for each feature: run `release` to release them all." if item else ""))
             print(self.model_line(step))
+            print(f"Log the execution with `record-packet --item {self.key(step, item)}` before submitting. See Models in SKILL.md.")
             print(f"Then run: {submit}")
             return
         print(text)
@@ -737,7 +742,8 @@ class Run:
         if found is None:
             raise Failure("All steps are already submitted.")
         step = found[0]
-        listed, groups = {"step": step, "records": str(self.records), "model": self.model(step), "config": str(CONFIG)}, {}
+        listed, groups = {"step": step, "records": str(self.records), "model": self.model(step) if step != QUICK_STEP else None,
+                          "config": str(CONFIG)}, {}
         if step == MAP_STEP:
             listed["subagents"] = config().get("map_subagents", MAP_SUBAGENTS[0])
         for item in self.items(self.spec(step)["per"]):
@@ -746,7 +752,7 @@ class Run:
             record = str(self.open(step, item)[0].relative_to(self.records))
             if item is None:
                 listed["record"] = record
-                if self.spec(step).get("delegate"):
+                if self.has_packet(step, item):
                     listed["packet"] = str(self.packet_path(step, item).relative_to(self.records))
                 continue
             group = groups.setdefault(item, {"feature": item, "name": self.feature_row(item)[1], "record": record,
@@ -822,6 +828,29 @@ class Run:
             for item in items:
                 yield self.key(step, item)
 
+    def record_packet(self, args):
+        """Record one execution against every released packet it covered."""
+        receipt = {"attempt": args.attempt, "outcome": args.outcome, "requested_model": args.requested_model,
+                   "executed_model": args.executed_model, "model_unavailable": args.model_unavailable, "evidence": args.evidence}
+        pending = []
+        for key in dict.fromkeys(args.item):
+            entry = self.state["steps"].get(key, {})
+            if "packet" not in entry:
+                raise Failure(f"{key} has no packet release recorded by this driver.")
+            attempts = entry.setdefault("packet_attempts", {})
+            if args.attempt in attempts:
+                if attempts[args.attempt] != receipt:
+                    raise Failure(f"Attempt {args.attempt} for {key} is already recorded with different details.")
+                continue
+            attempts[args.attempt] = receipt
+            pending.append((key, entry["packet"]))
+        if pending:
+            self.save()
+            for key, packet in pending:
+                step, _, item = key.partition(":")
+                self.log("packet-result", step=step, item=item or None, packet=packet, **receipt)
+        print(f"Recorded attempt {args.attempt} for {', '.join(dict.fromkeys(args.item))}.")
+
     def submit(self, named=None):
         found = self.resolve(named)
         if found is None:
@@ -838,7 +867,13 @@ class Run:
         if errors:
             self.log("rejected", step=step, item=item, errors=errors)
             raise Failure(f"{record} is not complete:\n" + "\n".join(f"- {error}" for error in errors))
+        packet_attempt = None
         try:
+            if "packet" in entry:
+                attempts = entry.get("packet_attempts", {})
+                packet_attempt = next((attempt for attempt in reversed(attempts.values()) if attempt["outcome"] == "succeeded"), None)
+                if packet_attempt is None:
+                    raise Failure(f"{key} needs a successful packet attempt before submission. Run `record-packet --item {key}`.")
             close = self.close_result(record) if step == CLOSE_STEP else None
         except Failure as failure:
             self.log("rejected", step=step, item=item, errors=[str(failure)])
@@ -851,8 +886,12 @@ class Run:
             self.state["review"] = self.seal_review(step, "accepted review")
         if close:
             self.state["close"] = close
+        details = {"close": close} if close else {}
+        if packet_attempt:
+            entry["accepted_attempt"] = packet_attempt["attempt"]
+            details["packet_attempt"] = packet_attempt
         self.save()
-        self.log("submit", step=step, item=item, notes=notes, **({"close": close} if close else {}))
+        self.log("submit", step=step, item=item, notes=notes, **details)
         print(f"Accepted {key}.")
         if notes:
             print("Notes. They do not block the record; fix them only when they change a conclusion:")
@@ -1137,6 +1176,13 @@ def start(args):
     run.release()
 
 
+def nonempty(value):
+    value = value.strip()
+    if not value:
+        raise argparse.ArgumentTypeError("must not be empty")
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(prog="reduce-step", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1160,6 +1206,16 @@ def main():
     close = commands.add_parser("begin-close", help="bind implementation to the accepted review before editing")
     close.add_argument("--records", required=True)
     close.add_argument("--target", help="implementation checkout or equivalent folder, defaulting to the reviewed target")
+    packet = commands.add_parser("record-packet", help="record the execution result for one or more released packets")
+    packet.add_argument("--records", required=True)
+    packet.add_argument("--item", action="append", required=True, help="packet key, such as 4-check:F1. Repeat for a shared attempt")
+    packet.add_argument("--attempt", required=True, type=nonempty, help="the harness session, run, or launch ID for this attempt")
+    packet.add_argument("--outcome", choices=("succeeded", "failed", "cancelled", "interrupted"), required=True)
+    packet.add_argument("--requested-model", type=nonempty, help="provider and model sent to the harness, if explicitly requested")
+    packet.add_argument("--evidence", required=True, type=nonempty, help="reference to the completion or response metadata")
+    identity = packet.add_mutually_exclusive_group(required=True)
+    identity.add_argument("--executed-model", type=nonempty, help="provider and actual model from execution metadata")
+    identity.add_argument("--model-unavailable", type=nonempty, help="reason execution metadata has no actual model")
     args = parser.parse_args()
     try:
         if args.command == "start":
@@ -1184,6 +1240,8 @@ def main():
                 print(json.dumps(run.finding_rows(args.item), indent=2))
             elif args.command == "begin-close":
                 run.begin_close(args.target)
+            elif args.command == "record-packet":
+                run.record_packet(args)
             elif not run.status() and args.final:
                 sys.exit(1)
     except Failure as failure:

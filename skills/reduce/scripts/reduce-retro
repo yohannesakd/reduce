@@ -297,6 +297,24 @@ def timeline(log):
     return rows
 
 
+def packet_executions(steps):
+    rows = []
+    for key, entry in steps.items():
+        if "packet" not in entry:
+            continue
+        attempts = entry.get("packet_attempts", {})
+        if not attempts:
+            rows.append(f"- {key}: no execution recorded")
+        for ref, attempt in attempts.items():
+            accepted = " (accepted)" if ref == entry.get("accepted_attempt") else ""
+            actual = attempt["executed_model"] or f"unavailable ({attempt['model_unavailable']})"
+            requested = attempt["requested_model"] or "inherited or unspecified"
+            model_class = entry["packet"]["model_class"] or "parent"
+            rows.append(f"- {key} {ref}{accepted}: {attempt['outcome']} | class: {model_class} | "
+                        f"requested: {requested} | executed: {actual} | evidence: {attempt['evidence']}")
+    return rows
+
+
 def slice_of(path, start, end):
     """The parent's transcript from the request that started the run to the first user message after its last command,
     or to the retrospective itself."""
@@ -396,6 +414,8 @@ def collect(records):
         "## Driver timeline",
         "<!-- time | gap since the previous event | event | item | rejection errors, notes, or start values -->",
         *timeline(log), "",
+        "## Packet executions",
+        *(packet_executions(state["steps"]) or ["- No packet executions were tracked by this driver."]), "",
         "## Records",
         *[f"- {name}" for name in record_files], "",
         "## Parent sessions",

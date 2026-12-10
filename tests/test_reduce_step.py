@@ -88,6 +88,11 @@ class ReduceStepTest(unittest.TestCase):
     def start(self, playbook="codebase"):
         return self.run_step("start", "--playbook", playbook, "--target", str(self.target))
 
+    def record_packet(self, *items):
+        flags = [value for item in items for value in ("--item", item)]
+        return self.run_step("record-packet", *flags, "--attempt", f"fixture:{items[0]}", "--executed-model", "fixture/model",
+                             "--outcome", "succeeded", "--evidence", "fixture response")
+
     def submit_scope(self, tool_results=()):
         self.start()
         fill(self.record("1-scope"), {"Features": ["F1 | Run | app.py | app.py:1", "F2 | Other | app.py | app.py:2"],
@@ -102,10 +107,12 @@ class ReduceStepTest(unittest.TestCase):
                       "Directions": list(directions), "Decisions": list(decisions)})
         design.write_text(design.read_text().replace("## Purpose\n", "## Purpose\nrun gives callers a value (S1).\n")
                           .replace("## Parent review\n", "## Parent review\nRead app.py. Confirmed each finding.\n"))
+        self.record_packet("3-design")
         return self.run_step("submit").stdout
 
     def submit_maps(self):
         self.run_step("release")
+        self.record_packet("2-map:F1", "2-map:F2")
         for feature in ("F1", "F2"):
             fill(self.record("2-map", feature), {"Intent": ["gives callers a value"], "Inventory": ["B1 | returns 1; run() returns it | app.py:2"]})
             self.run_step("submit", "--item", f"2-map:{feature}")
@@ -122,6 +129,7 @@ class ReduceStepTest(unittest.TestCase):
             rows = findings.get(feature, {})
             self.reply(feature, {check: row.split(" | ")[0] for check, row in rows.items()}, rows.values(), by_topic=feature == "F2",
                        leads=leads.get(feature, ()))
+            self.record_packet(f"4-check:{feature}")
             self.run_step("submit")
 
     def test_releases_one_step_and_rejects_an_unfilled_record(self):
@@ -130,6 +138,35 @@ class ReduceStepTest(unittest.TestCase):
         self.assertNotIn("2-map", output)
         self.assertFalse((self.records / "2-map").exists())
         self.assertIn("`## Features` needs at least one row", self.run_step("submit", ok=False).stderr)
+
+    def test_packet_submission_records_the_model_that_completed_each_packet(self):
+        self.submit_scope()
+        self.run_step("release")
+        for feature in ("F1", "F2"):
+            fill(self.record("2-map", feature), {"Intent": ["gives callers a value"], "Inventory": ["B1 | returns 1 | app.py:2"]})
+        submit = ("submit", "--item", "2-map:F1")
+        result = ("record-packet", "--item", "2-map:F1", "--item", "2-map:F2")
+        self.assertIn("successful packet attempt", self.run_step(*submit, ok=False).stderr)
+        self.run_step(*result, "--attempt", "launch:77", "--outcome", "failed", "--requested-model", "provider-a/model-a",
+                      "--model-unavailable", "launch was rejected", "--evidence", "harness result launch:77")
+        self.assertIn("successful packet attempt", self.run_step(*submit, ok=False).stderr)
+        success = (*result, "--attempt", "session:78", "--outcome", "succeeded", "--requested-model", "provider-b/model-b",
+                   "--executed-model", "provider-b/model-c", "--evidence", "assistant response session:78")
+        self.run_step(*success)
+        self.run_step(*success)
+        self.assertIn("already recorded", self.run_step(*success[:-4], "--executed-model", "provider-b/model-d",
+                                                       "--evidence", "assistant response session:78", ok=False).stderr)
+        self.run_step(*submit)
+        self.run_step("submit", "--item", "2-map:F2")
+        log = [json.loads(line) for line in (self.records / ".reduce-step/log.jsonl").read_text().splitlines()]
+        attempts = [row for row in log if row["event"] == "packet-result"]
+        self.assertEqual([(row["item"], row["attempt"], row["executed_model"]) for row in attempts], [
+            ("F1", "launch:77", None), ("F2", "launch:77", None),
+            ("F1", "session:78", "provider-b/model-c"), ("F2", "session:78", "provider-b/model-c"),
+        ])
+        accepted = [row["packet_attempt"] for row in log if row["event"] == "submit" and row["step"] == "2-map"]
+        self.assertEqual([(row["attempt"], row["requested_model"], row["executed_model"]) for row in accepted],
+                         [("session:78", "provider-b/model-b", "provider-b/model-c")] * 2)
 
     def test_notes_do_not_block_and_a_changed_target_does(self):
         self.start()
@@ -158,6 +195,7 @@ class ReduceStepTest(unittest.TestCase):
         fill(self.record("2-map", "F1"), {"Intent": ["gives callers a value"], "Inventory": ["I1 | returns 1 | app.py:2"]})
         self.assertIn("`## Inventory` has IDs without the prefix B: I1.", self.run_step("submit", ok=False).stderr)
         self.record("2-map", "F1").write_text(self.record("2-map", "F1").read_text().replace("- I1 |", "- B1 |"))
+        self.record_packet("2-map:F1")
         self.assertIn("=== Step 3-design | unattended mode |", self.run_step("submit").stdout)
         self.assertIn("Packet: ", self.submit_design())
         self.assertEqual(self.planned("F1")[:len(EVERY_FEATURE) + 2], [*EVERY_FEATURE, LANGUAGE, f"{TOPICS[0]}/{CHECKS_OF[TOPICS[0]][0]}"])
@@ -181,6 +219,7 @@ class ReduceStepTest(unittest.TestCase):
         fill(self.record("2-map", "F1"), {"Intent": ["gives callers a value"], "Inventory": ["B1 | returns 2 | app.py:2",
                                                         "B2 | old constant; consumers unknown | old.py:1",
                                                         "B3 | new constant; no consumer found | new.py:1"]})
+        self.record_packet("2-map:F1")
         self.assertNotIn("Notes", self.run_step("submit").stdout)
         self.submit_design()
         self.assertEqual(self.planned("F1")[:len(EVERY_FEATURE) + 1], EVERY_FEATURE + ["unrelated-changes/hunk-that-does-not-serve-the-problem"])
@@ -250,6 +289,7 @@ class ReduceStepTest(unittest.TestCase):
         self.assertEqual(rejected.count("\n- "), 3)
         record.write_text(record.read_text().replace("- notes/elsewhere |", f"- `{options[3].rpartition('/')[2]}` |")
                           .replace("| whoever |", "| `autonomous` (X1) |").replace("## Checks\n", "## Checks\n- open-review | absent | app.py:1 | asked what I would remove\n"))
+        self.record_packet("4-check:F1")
         self.run_step("submit")
 
     def test_each_feature_gets_the_language_checks_of_its_files_and_the_design_packet_lists_them(self):
@@ -290,6 +330,7 @@ class ReduceStepTest(unittest.TestCase):
         self.assertIn("is not in the current step, 2-map", self.run_step("submit", "--item", "4-check:F1", ok=False).stderr)
         for feature in ("F2", "F1"):
             fill(self.record("2-map", feature), {"Intent": ["gives callers a value"], "Inventory": ["B1 | returns 1 | app.py:2"]})
+        self.record_packet("2-map:F1", "2-map:F2")
         self.assertIn("1 items of step 2-map are not submitted", self.run_step("submit", "--item", "2-map:F2").stdout)
         self.assertIn("Step 2-map is complete", self.run_step("submit", "--item", "2-map:F1").stdout)
         design = json.loads(self.run_step("release").stdout)
@@ -300,6 +341,7 @@ class ReduceStepTest(unittest.TestCase):
         self.assertEqual([(group["feature"], group["packet"], group["first_finding_id"]) for group in released],
                          [("F1", "4-check/F1-run.packet.md", "X101"), ("F2", "4-check/F2-other.packet.md", "X201")])
         self.reply("F2", {"every-feature/ladder": "X201"}, ["X201 | remove | parity | autonomous | B1 | app.py:2 | drop it"])
+        self.record_packet("4-check:F2")
         self.run_step("submit", "--item", "4-check:F2")
         self.assertIn("is already submitted", self.run_step("submit", "--item", "4-check:F2", ok=False).stderr)
         self.reply("F1", {"every-feature/ladder": "X201"}, ["X201 | remove | parity | autonomous | B1 | app.py:2 | same | with a pipe"],
@@ -310,6 +352,7 @@ class ReduceStepTest(unittest.TestCase):
         self.reply("F1", {"every-feature/ladder": "X101"}, ["X101 | remove | parity | autonomous | B1 | app.py:2 | same | with a pipe"])
         draft = json.loads(self.run_step("findings", "--item", "4-check:F1").stdout)
         self.assertEqual([(row["id"], row["item"], row["finding"]) for row in draft], [("X101", "F1", "same | with a pipe")])
+        self.record_packet("4-check:F1")
         self.run_step("submit", "--item", "4-check:F1")
         self.assertEqual([(row["id"], row["item"]) for row in json.loads(self.run_step("findings").stdout)], [("X101", "F1"), ("X201", "F2")])
 
@@ -389,6 +432,7 @@ class ReduceStepTest(unittest.TestCase):
         scope.write_text(scope.read_text().replace("- reference |", "- baseline | app | HEAD | the source that the plan changes\n- reference |"))
         self.run_step("submit")
         self.run_step("release")
+        self.record_packet("2-map:F1", "2-map:F2")
         for feature in ("F1", "F2"):
             fill(self.record("2-map", feature), {"Requirements": ["R1 | accepted | run returns 1 | app.py:2"]})
             self.run_step("submit", "--item", f"2-map:{feature}")
@@ -508,6 +552,9 @@ class ReduceStepTest(unittest.TestCase):
         text = text.replace("## From scratch\n", "## From scratch\nOne function.\n").replace("## Report\n", "## Report\nComplete. X1.\n")
         review.write_text(text.replace("## Checks\n", "## Checks\n- open-review | X1 | app.py:2 | asked what the target needs\n" + "".join(
             f"- {topic} | absent | app.py:1 | no pattern appears\n" for topic in topics if topic != "unused-code")))
+        self.assertIn("successful packet attempt", self.run_step("submit", ok=False).stderr)
+        self.run_step("record-packet", "--item", "2-quick", "--attempt", "fixture:quick", "--outcome", "succeeded",
+                      "--model-unavailable", "parent harness omitted actual model", "--evidence", "fixture parent response")
         self.assertIn("=== Step 6-close |", self.run_step("submit").stdout)
         self.assertEqual([row["id"] for row in json.loads(self.run_step("findings").stdout)], ["X1"])
 
@@ -519,6 +566,7 @@ class ReduceStepTest(unittest.TestCase):
         self.env.pop("CODEX_HOME", None)
         self.submit_scope()
         self.run_step("release")
+        self.record_packet("2-map:F1")
         log = [json.loads(line) for line in (self.records / ".reduce-step/log.jsonl").read_text().splitlines()]
         self.assertEqual({entry["session"]["CLAUDE_CODE_SESSION_ID"] for entry in log}, {session})
         self.assertRegex(log[0]["skill"], r"^[0-9a-f]{16}$")
@@ -537,6 +585,8 @@ class ReduceStepTest(unittest.TestCase):
         self.assertEqual(output.returncode, 0, output.stderr)
         self.assertIn("Subagents matched: 1 of 2 packets.", output.stdout)
         text = (self.records / "retro/packet.md").read_text()
+        self.assertIn("executed: fixture/model | evidence: fixture response", text)
+        self.assertIn("2-map:F2: no execution recorded", text)
         self.assertIn(f"claude:{session}: {parent}", text)
         self.assertIn("| user | reduce app.py", text)
         self.assertIn(f"- brief: Read {packet}. Follow it, and write your reply in", text)

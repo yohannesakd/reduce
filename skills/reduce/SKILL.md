@@ -66,7 +66,7 @@ To review one section of a checkout, pass its folder as the target. Paths are th
 
 1. Read the step or check that the driver prints. Do only that work.
 2. Fill every field of its record file. Cite evidence for each instruction, or record why it does not apply.
-3. Run `"$reduce_skill/scripts/reduce-step" submit --records "$records"`. When it rejects the record, fix the reported problems and submit again. Read its notes, and fix only those that change a conclusion.
+3. If the step has a packet, [record the execution](#record-packet-execution). Run `"$reduce_skill/scripts/reduce-step" submit --records "$records"`. When it rejects the record, fix the reported problems and submit again. Read its notes, and fix only those that change a conclusion.
 4. Continue until the driver reports that all steps are complete.
 
 Do not read step files or check files before the driver releases them. Run `next` to print the current item again, and `status` to list progress.
@@ -94,10 +94,10 @@ At the start of each of these steps, run `release --records "$records"`. It rele
    Record each answer of the user in every row that it covers. Then submit the records.
 4. After the design subagent writes `design.md`, check it against the code yourself. For each finding, read the code that it cites. Correct or remove a finding that the code contradicts. Add the findings that it missed. In `## Parent review`, record what you confirmed, changed, and added.
 5. In attended mode, after the design subagent writes `design.md`, ask the user about each row of its `## Decisions`. Record each answer there. Set an accepted finding's decision to `autonomous`, and a rejected finding's rung to `keep`.
-6. When a record is written, run `submit --records "$records" --item <step>:<feature>`, such as `--item 2-map:F1`. For the design step, run `submit --records "$records"`.
-6. When the driver reports problems, send them to the same subagent to fix. Then submit again.
+6. When a record is written, record its execution. Run `submit --records "$records" --item <step>:<feature>`, such as `--item 2-map:F1`. For the design step, run `submit --records "$records"`.
+7. When the driver reports problems, send them to the same subagent to fix. Record the new attempt, then submit again.
 
-The driver rejects a record only when a later step cannot use it: the target changed, a section is missing, a feature has no files, a changed file is in no feature, a row ID has no prefix, a check or a lead has no line, a finding or lead ID is outside its record's numbers, a plan run has no baseline revision, a plan finding has no disposition, or a finding's rung, effect, or decision is not one of the listed values.
+The driver checks the target, the record, and the packet execution. It rejects missing sections, invalid IDs or values, and gaps in feature, file, check, or finding coverage.
 In a record, a row is a line that starts with `- ` and has a `|`. Any other line is a note.
 It prints other problems, such as a cited file that does not exist, as notes. It does not judge citation form or conclusions.
 
@@ -120,6 +120,20 @@ When the file does not exist, every subagent uses your own model. A run does not
 
 A missing or `null` model means the parent's own model. A model that the user names takes priority.
 Run `"$reduce_skill/scripts/reduce-step" config` to validate the file and print the class and the models of each step.
+
+### Record packet execution
+
+The parent records each attempt after it ends. This includes map, design, check, quick review, and work the parent takes over. Use the item key printed by the driver. For a shared map attempt, repeat `--item` once for each packet it covered.
+
+```sh
+"$reduce_skill/scripts/reduce-step" record-packet --records "$records" --item "$item" \
+  --attempt "$run_id" --outcome succeeded --executed-model "$actual_model" --evidence "$metadata_reference"
+```
+
+- Use the exact run or response ID. If the attempt never started, use the launch ID. Include the provider in the model ID when the harness supplies it. With T3, first look for `executedModel` on the exact task or thread run. If it is absent, check the exact provider session's assistant response metadata. With native tools, use that metadata directly.
+- If you explicitly sent a model to the harness, add `--requested-model` with that ID. A class, configuration value, requested model, or a model name in the reply is insufficient evidence of execution.
+- If the harness supplies no execution identity, replace `--executed-model` with `--model-unavailable` and give the reason. Use `--evidence` to point to a task, run, or response. Keep transcript text and credentials out of the log.
+- Use `failed`, `cancelled`, or `interrupted` when applicable. Give each retry or fallback its own attempt ID. Submit after the successful attempt that produced the record. The driver accepts the latest successful attempt and retains the other attempts.
 
 ## Steps
 
