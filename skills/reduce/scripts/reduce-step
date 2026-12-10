@@ -94,10 +94,20 @@ def names(output):
 
 
 def snapshot(target):
+    untracked = git(target, "ls-files", "--others", "--exclude-standard", "-z")
+    contents = hashlib.sha256()
+    for name in untracked.split(b"\0")[:-1]:
+        path = target / os.fsdecode(name)
+        if path.is_symlink():
+            contents.update(name + b"\0link" + bytes.fromhex(sha256(os.fsencode(os.readlink(path)))))
+        elif path.is_file():
+            contents.update(name + b"\0file" + bytes.fromhex(sha256(path.read_bytes())))
     return {
         "head": git(target, "rev-parse", "HEAD").decode().strip(),
+        "scope": os.fsdecode(git(target, "rev-parse", "--show-prefix")).removesuffix("\n"),
         "edits_sha256": sha256(git(target, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD")),
-        "untracked_sha256": sha256(git(target, "ls-files", "--others", "--exclude-standard", "-z")),
+        "untracked_sha256": sha256(untracked),
+        "untracked_contents_sha256": contents.hexdigest(),
     }
 
 
@@ -206,7 +216,9 @@ class Run:
         self.detected = {}
 
     def save(self):
-        self.state_path.write_text(json.dumps(self.state, indent=2) + "\n")
+        pending = self.state_path.with_suffix(".tmp")
+        pending.write_text(json.dumps(self.state, indent=2) + "\n")
+        pending.replace(self.state_path)
 
     def log(self, event, **fields):
         with (self.dir / "log.jsonl").open("a") as stream:
@@ -387,10 +399,93 @@ class Run:
         shown = ", ".join(missing[:20]) + (f", and {len(missing) - 20} more" if len(missing) > 20 else "")
         return [f"{len(missing)} file(s) are in no feature and not in `## Excluded`: {shown}."]
 
-    def check_target(self):
-        if snapshot(self.target) != self.state["snapshot"]:
-            raise Failure("The target changed since `start`: its HEAD, existing edits, or untracked files differ. "
+    def check_target(self, target=None):
+        found = snapshot(target or self.target)
+        if any(found.get(key) != value for key, value in self.state["snapshot"].items()):
+            raise Failure("The target changed since `start`: its folder, HEAD, existing edits, or untracked files differ. "
                           "Restore the target, or start a new run.")
+        return found
+
+    def seal_review(self, step, source):
+        record = self.record_path(step, None)
+        paths = {record, self.records / "review.md"}
+        leads = {named(row[0]) for row in self.rows(record, "Leads") if re.fullmatch(r"N\d+", named(row[0]))}
+        findings = {named(row["id"]) for row in self.finding_rows()
+                    if named(row["rung"]).lower() not in ("keep", "unresolved") and named(row["id"]) != "none"}
+        return {"step": step, "source": source, "snapshot": self.state["snapshot"],
+                "files": {path.name: sha256(path.read_bytes()) for path in sorted(paths)},
+                "applicable_ids": sorted(findings | leads)}
+
+    def accepted_review(self):
+        step = QUICK_STEP if self.mode == "quick" else REPORT_STEP
+        if not self.state["steps"].get(step, {}).get("submitted"):
+            raise Failure("Submit the review before closing this run.")
+        review = self.state.get("review")
+        if review is None:
+            self.check_target()
+            review = self.seal_review(step, "legacy review captured at close")
+        for name, digest in review["files"].items():
+            path = self.records / name
+            if not path.is_file() or sha256(path.read_bytes()) != digest:
+                raise Failure(f"The accepted review changed: {name}. Restore it, or start a new run.")
+        return review
+
+    def begin_close(self, destination):
+        if self.current() != (CLOSE_STEP, None) or not self.state["steps"].get(CLOSE_STEP, {}).get("released"):
+            raise Failure("Release the close step before beginning implementation.")
+        if self.playbook == "plan":
+            raise Failure("Record plan dispositions in the report. Use a code review to apply changes to source code.")
+        review = self.accepted_review()
+        implementation = self.state.get("implementation")
+        target = Path(destination).resolve() if destination else self.target
+        if implementation:
+            if destination and str(target) != implementation["target"]:
+                raise Failure(f"Implementation already began in {implementation['target']}.")
+            print(f"Resume implementation in {implementation['target']}.")
+            return
+        top = Path(git(target, "rev-parse", "--show-toplevel").decode().strip())
+        if self.records == top or top in self.records.parents:
+            raise Failure("Keep the records directory outside the implementation checkout.")
+        baseline = self.check_target(target)
+        self.state.update(review=review, implementation={"target": str(target), "base": baseline})
+        self.save()
+        self.log("begin-close", review=review, implementation=self.state["implementation"])
+        print(f"Implementation began in {target} at {baseline['head']}.")
+
+    def close_result(self, record):
+        review = self.accepted_review()
+        text = COMMENT.sub("", record.read_text())
+        status = re.search(r"^status:[ \t]*(applied|not-applicable|blocked)[ \t]*$",
+                           section_body(text, "6.1") or "", re.M)
+        if not status:
+            raise Failure("Give `## 6.1` a status of applied, not-applicable, or blocked.")
+        result = {"review": review, "status": status[1]}
+        implementation = self.state.get("implementation")
+        if not implementation:
+            self.check_target()
+            if self.playbook != "plan" and status[1] == "applied":
+                raise Failure("Run `reduce-step begin-close` before editing the reviewed target.")
+            return result
+        end = snapshot(Path(implementation["target"]))
+        result["implementation"] = {**implementation, "result": end}
+        if end == implementation["base"]:
+            if status[1] == "applied":
+                raise Failure("The implementation checkout has no recorded change. Update the close status.")
+            return result
+        if status[1] == "not-applicable":
+            raise Failure("The implementation checkout changed. Record the applied or blocked work in `## 6.1`.")
+        applied = {}
+        for row in rows_of(text, "Applied findings"):
+            key, evidence = named(row[0]), " | ".join(row[1:]).strip()
+            if key not in review["applicable_ids"] or key in applied or not evidence:
+                raise Failure(f"Invalid applied finding {key}: use a distinct accepted finding or lead ID and give evidence.")
+            applied[key] = evidence
+        if not applied:
+            raise Failure("List each applied finding or lead and its evidence in `## Applied findings`.")
+        rows = rows_of(text, "Verification")
+        if len(rows) != 1 or rows[0][0] not in ("passed", "failed", "not-run") or not " | ".join(rows[0][1:]).strip():
+            raise Failure("Give `## Verification` one row with passed, failed, or not-run and its evidence.")
+        return {**result, "applied": applied, "verification": {"status": rows[0][0], "evidence": " | ".join(rows[0][1:])}}
 
     def load_base(self, text=None):
         if self.playbook != "code":
@@ -736,19 +831,28 @@ class Run:
         entry = self.state["steps"].get(key, {})
         if not entry.get("released"):
             raise Failure(f"{key} was not released. Run `reduce-step next` first.")
-        if step != CLOSE_STEP:  # the close step applies findings, so it changes the target on purpose
+        if step != CLOSE_STEP:
             self.check_target()
         record = self.record_path(step, item)
         errors = self.validate(step, item, record)
         if errors:
             self.log("rejected", step=step, item=item, errors=errors)
             raise Failure(f"{record} is not complete:\n" + "\n".join(f"- {error}" for error in errors))
+        try:
+            close = self.close_result(record) if step == CLOSE_STEP else None
+        except Failure as failure:
+            self.log("rejected", step=step, item=item, errors=[str(failure)])
+            raise
         entry.update(submitted=now(), record=str(record.relative_to(self.records)))
         notes = self.notes(step, COMMENT.sub("", record.read_text()))
-        self.log("submit", step=step, item=item, notes=notes)
         if self.spec(step).get("review"):
             self.write_table()
+        if step in (QUICK_STEP, REPORT_STEP):
+            self.state["review"] = self.seal_review(step, "accepted review")
+        if close:
+            self.state["close"] = close
         self.save()
+        self.log("submit", step=step, item=item, notes=notes, **({"close": close} if close else {}))
         print(f"Accepted {key}.")
         if notes:
             print("Notes. They do not block the record; fix them only when they change a conclusion:")
@@ -1053,6 +1157,9 @@ def main():
             command.add_argument("--final", action="store_true", help="exit 1 unless every step is submitted")
     shown = commands.add_parser("config", help="validate the configuration, and print the class and models of each delegated step")
     shown.add_argument("--file", help=f"a draft to validate in place of {CONFIG}")
+    close = commands.add_parser("begin-close", help="bind implementation to the accepted review before editing")
+    close.add_argument("--records", required=True)
+    close.add_argument("--target", help="implementation checkout or equivalent folder, defaulting to the reviewed target")
     args = parser.parse_args()
     try:
         if args.command == "start":
@@ -1075,6 +1182,8 @@ def main():
                 run.release_all()
             elif args.command == "findings":
                 print(json.dumps(run.finding_rows(args.item), indent=2))
+            elif args.command == "begin-close":
+                run.begin_close(args.target)
             elif not run.status() and args.final:
                 sys.exit(1)
     except Failure as failure:

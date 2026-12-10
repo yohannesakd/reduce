@@ -693,7 +693,21 @@
     "6-close": {
       "title": "Close",
       "per": "target",
-      "file": "6-close.md"
+      "file": "6-close.md",
+      "sections": {
+        "Applied findings": {
+          "columns": [
+            {"name": "accepted finding or lead ID"},
+            {"name": "change and evidence"}
+          ]
+        },
+        "Verification": {
+          "columns": [
+            {"name": "result", "values": ["passed", "failed", "not-run"]},
+            {"name": "check and evidence, or reason"}
+          ]
+        }
+      }
     }
   }
 }

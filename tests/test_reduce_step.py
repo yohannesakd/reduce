@@ -353,13 +353,32 @@ class ReduceStepTest(unittest.TestCase):
         self.assertIn("| X101 | F1 | remove |", final)
         self.assertNotIn("| X101 | F1 | keep |", final)
         self.assertIn("X101: remove the return?", final)
-        fill(self.record("6-close"), {})
+        close = self.record("6-close")
+        fill(close, {})
         self.run_step("status", "--final", ok=False)
-        (self.target / "app.py").write_text("def run():\n    return 1\n\n")  # the close step applies findings
+        app = self.target / "app.py"
+        reviewed = app.read_text()
+        app.write_text(reviewed + "\n")
+        self.assertIn("target changed", self.run_step("submit", ok=False).stderr)
+        app.write_text(reviewed)
+        review.write_text(final + "\nA finding added after acceptance.\n")
+        self.assertIn("accepted review changed", self.run_step("begin-close", ok=False).stderr)
+        review.write_text(final)
+        self.run_step("begin-close")
+        app.write_text(reviewed + "\n")
+        git(self.target, "commit", "-qam", "inline run")
+        fill(close, {"Applied findings": ["X999 | inline run"], "Verification": ["passed | fixture check"]})
+        self.assertIn("X999", self.run_step("submit", ok=False).stderr)
+        close.write_text(close.read_text().replace("X999", "X201"))
         self.assertIn("All steps are complete", self.run_step("submit").stdout)
         self.run_step("status", "--final")
         log = [json.loads(line) for line in (self.records / ".reduce-step/log.jsonl").read_text().splitlines()]
         self.assertEqual(len([e for e in log if e["event"] == "release"]), len([e for e in log if e["event"] == "submit"]))
+        evidence = log[-1]["close"]
+        self.assertEqual(evidence["review"]["step"], "5-report")
+        self.assertNotEqual(evidence["implementation"]["base"]["head"], evidence["implementation"]["result"]["head"])
+        self.assertEqual(evidence["applied"], {"X201": "inline run"})
+        self.assertEqual(evidence["verification"], {"status": "passed", "evidence": "fixture check"})
 
     def test_plan_run_names_its_revisions_and_places_each_finding(self):
         self.run_step("start", "--playbook", "plan", "--target", str(self.target))
