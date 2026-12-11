@@ -9,6 +9,7 @@ export function formatLegacyDate(d: Date): string { ... }   // no importer
 
 **Decide with.** A tool finding is a candidate. Trace the users the tool cannot see:
 dynamic loading (`React.lazy`, plugin registries), string references, `eval`, reflection, package entry points, generated callers, and platform-specific entry points.
+Apply [check for consumers](../../guides/fixed-behavior.md#check-for-consumers) before calling the part unused.
 An export from a package entry point is a public interface. Its consumers decide the class. See [evidence sources](../../evidence/tools-and-evidence.md#consumer-evidence).
 
 **Keeps it when.** The export is public, or a loader reaches it by name.

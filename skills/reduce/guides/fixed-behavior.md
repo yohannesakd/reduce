@@ -25,7 +25,7 @@ Read the applicable workspace rule before changing a layer, release step, config
 
 - If no path delivers an accepted result, report a delivery gap. Name the source, failing scenario, and owner that can close it.
 - If an existing path already delivers the result, ask what the extra path adds. Check defaults, rollout and recovery before removing it.
-- If a part serves no requirement or necessary caller, name the search and what can disappear. Preserve the callers that remain.
+- Before calling a part unused, [check its consumers](#check-for-consumers). Cite the evidence and name what can disappear.
 - If a proposal would change a required result or settled decision, keep that result. Look for a smaller way to deliver it.
   Reopen a decision only when the owner asks or new evidence puts it in conflict with a requirement.
 - If the deciding evidence is missing, record the candidate as `unresolved` and name the check. Carry required results into every sketch.
@@ -36,6 +36,12 @@ Read the applicable workspace rule before changing a layer, release step, config
 
 Before removing a test, name the regression the test catches and the check that still catches it.
 Shared setup can be reduced while each distinct assertion and scenario remains.
+
+## Check for consumers
+
+Trace current consumers, including callers outside the feature. Check the relevant plan phases and accepted changes for consumers they add, remove, or retain.
+Cite the source, plan phase, or accepted finding that decides the claim. For example, keep a prop that an accepted change uses for a compact view.
+If the decision depends on a consumer you cannot trace, use `unresolved`. Name the missing path and the check that would settle it. Leave it out of the current changes.
 
 ## The ladder
 

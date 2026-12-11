@@ -7,7 +7,8 @@ def fetch(url, retries=3, backoff=None, jitter=False): ...
 # every caller: fetch(url)
 ```
 
-**Decide with.** Build the table of values that callers pass. A column with one value is a constant. A column that no caller sets is `remove`.
+**Decide with.** Build the table of values that callers pass. Apply [check for consumers](../../guides/fixed-behavior.md#check-for-consumers) to complete the table.
+A column with one value is a constant. A column that no caller sets is `remove`.
 
 ```python
 def fetch(url): ...
