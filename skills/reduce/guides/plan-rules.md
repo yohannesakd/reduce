@@ -12,7 +12,7 @@ Code that exists only at a reference revision is not in the baseline. Using it i
 Identify accepted product scope, requirements, acceptance criteria, and decisions using [plan sources](workflow.md#plan-sources).
 When the plan links no such document, use its requirement, scope, or acceptance section as the only accepted source.
 
-- A test or QA section is a set of units, even when the plan calls it required. A QA item's expected result is accepted only when an accepted source states the same result.
+- A test or QA section is a set of units. Trace each expected result to a sourced requirement or kept baseline behavior. An accepted requirement can imply the result without naming the exact test case.
 - Workspace guidance is an accepted source for the results that its rules require, such as a "must" or "never" statement.
   Guidance that describes the current design, such as an architecture overview, is evidence about the baseline.
 - A statement in an accepted source can still be design. Classify each statement with the kinds below.
@@ -130,7 +130,7 @@ Write a reduced copy of each changed plan document, named `reduced-<file name>`:
 - Keep the original format, headings, and requirement and QA IDs, so the copy reads as a normal plan.
   When a result removes a whole section, keep its heading with one line that names the removed units and links their rows in `review.md`.
 - Apply every result except contingent reductions. Change an `unresolved` unit only after its question is answered, and link its row in `Questions`.
-- In the report record's `## Dispositions`, give each finding whose rung is not `keep` one row: `applied` with the reduced copy's path and heading, `contingent` with its question, `unresolved` with its missing evidence, or `rejected` with the reason. The driver rejects the record when a finding has no row, or when an applied row names no reduced copy that exists.
+- In the report record's `## Dispositions`, give each finding whose rung is not `keep` one row. Use `applied` with the copy and heading, `contingent` with its question, or `unresolved` with its missing evidence. Use `follow-up` for worthwhile work outside this plan and record when to revisit it. Use `rejected` with the reason when the finding does not hold. The driver checks that each finding has a row and each applied row names a reduced copy.
 - Point links between changed documents to their reduced copies. Rewrite other relative links to reach the same targets.
 - Order phases so each leaves a working, verifiable result. Put units that must change together in one phase.
   Without phases, add an order only when units must change in sequence.

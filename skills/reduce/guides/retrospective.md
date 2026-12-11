@@ -14,7 +14,7 @@ Read the records and the transcripts that the packet names when an observation n
    - a finding that the parent review corrected or removed, or that the user rejected
    - a question to the user that the records could answer
    - a result that the user corrected, or did not use
-3. **R.3** Record the things that worked, as `worked` rows, when a later change could break them. Every row has an `O` ID.
+3. **R.3** Record the things that worked, as `worked` rows, when a later change could break them. Count a useful follow-up with a revisit condition as good scope judgment. A recorded `follow-up` is a completed disposition. Every row has an `O` ID.
 4. **R.4** Give each observation one cause:
    - `guidance-inadequate`: the skill's words were missing, unclear, or wrong. Name the file.
    - `guidance-not-followed`: the words were clear, and the agent did not do them.

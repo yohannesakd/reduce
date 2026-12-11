@@ -18,7 +18,7 @@ A check is a signal check, a rule list, or a case:
 3. **4.3** At each place, apply the check's **Decide with** and **Keeps it when**, or for a case, its **Applies when** and **Limits**. Ask: what is the required behavior, which assumption led to the larger design, which responsibility or guarantee makes the smaller design possible, and which observation would disprove the reduction?
 4. **4.4** At each place that the check flags, go down [the ladder](../guides/fixed-behavior.md#the-ladder) from `remove`. Stop at the first rung that the evidence supports, and write a finding for it. A place gets `keep` only when every rung fails with evidence.
 5. **4.5** Then do an open review. The checks are not the limit of the review. Ask what you would remove, replace, or redesign if this feature were yours, and what no check covered: a part that no capability needs, a simpler approach to the same result, a wrong owner or data shape, or existing code that already does the work. Write a finding for each idea that the evidence supports: a finding does not need to match a check. Give `open-review` the last line of `## Checks`.
-6. **4.6** For each finding, search for a consumer that the map did not find, and for an input or event order that would give a different result. Read [shorter code can change behavior](../evidence/shorter-code-can-change-behavior.md) before your first finding.
+6. **4.6** Before writing a finding, apply [decide a candidate](../guides/fixed-behavior.md#decide-a-candidate). Read the relevant accepted sources and constraints in the packet's scope record. Search for a consumer the map missed and an input or event order that would change the result. Read [shorter code can change behavior](../evidence/shorter-code-can-change-behavior.md) before your first finding.
 7. **4.7** When a design finding with the decision `autonomous` replaces a part of the feature, name that finding in the part's check lines, and do not write a second finding for it. Review the rest of the feature as the design finding would leave it. When the design finding has the decision `user`, review the part as it is now. Name the design finding in each finding that depends on it.
 8. **4.8** When a finding needs a run to decide, read [execution checks](../evidence/execution-checks.md). Run checks only outside the target: copy the code that you run to a scratch folder first, because a run or an import inside the target writes files there. Otherwise, name the deciding check that you could not run.
 9. **4.9** Give each finding an effect and a decision:
@@ -50,7 +50,7 @@ Write the reply in the record file that the packet names. Keep its three heading
 - Entry IDs come from the map record. Separate several with `;`. Locations are `path:line` or `path:start-end` in the target.
 - An `absent` line still names the place where you looked. A skipped check and a clean check must look different.
 
-`## Leads` has one line for each lead, numbered from the ID that the packet gives. Leave it empty when you have no lead:
+`## Leads` has one line for each lead, numbered from the ID that the packet gives. Use it for delivery gaps, suspected defects, and useful follow-ups. For a follow-up, state the benefit and when to revisit it. Leave it empty when you have no lead:
 
 ```text
 - N<n> | <feature ID> | <lead> | <path:line>

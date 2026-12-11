@@ -17,6 +17,23 @@ A contingent reduction removes an `incidental` result, or depends on an owner's 
 Decide small parity wins yourself. Ask the design questions only in attended mode, in the design step. Escalate other intent reductions and critical areas to the user as questions at the end of the review; do not stop the run for them.
 When implementation is requested, apply `autonomous` findings. Apply `user` findings only after the user decides.
 
+## Decide a candidate
+
+Start with the expected result. Trace its source, affected callers and resources before choosing a rung.
+Read through references that define the result. A ticket can require the behavior of a shared component or a linked design.
+Read the applicable workspace rule before changing a layer, release step, configuration requirement, or acceptance check.
+
+- If no path delivers an accepted result, report a delivery gap. Name the source, failing scenario, and owner that can close it.
+- If an existing path already delivers the result, ask what the extra path adds. Check defaults, rollout and recovery before removing it.
+- If a part serves no requirement or necessary caller, name the search and what can disappear. Preserve the callers that remain.
+- If a proposal would change a required result or settled decision, keep that result. Look for a smaller way to deliver it.
+  Reopen a decision only when the owner asks or new evidence puts it in conflict with a requirement.
+- If the deciding evidence is missing, record the candidate as `unresolved` and name the check. Carry required results into every sketch.
+- If a useful change belongs to later work, record a follow-up with its location, benefit and revisit condition. Leave it out of the current changes.
+
+Before removing a test, name the regression the test catches and the check that still catches it.
+Shared setup can be reduced while each distinct assertion and scenario remains.
+
 ## The ladder
 
 Apply these rungs in order to parts, features, and the whole target. The [refactoring check](../checks/every-feature/refactoring.md) gives the order of the work inside the `remove` and `simplify` rungs, and the language checks give a rung to each rule:

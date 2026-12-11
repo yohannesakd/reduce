@@ -654,7 +654,7 @@
               "name": "lead ID"
             },
             {
-              "name": "finding ID, or rejected"
+              "name": "finding ID, follow-up, reported, or rejected"
             },
             {
               "name": "reason"
@@ -677,6 +677,7 @@
                 "applied",
                 "contingent",
                 "unresolved",
+                "follow-up",
                 "rejected"
               ],
               "enforce": true

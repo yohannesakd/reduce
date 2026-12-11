@@ -5,7 +5,7 @@ description: "Improve the structure and simplicity of a code change, codebase, o
 
 # Reduce
 
-Find what a target can remove, prevent, reuse, or simplify, and report it.
+Find missing required behavior, unused work, and simpler ways to deliver the intended result.
 
 The work has one shape:
 
@@ -26,6 +26,7 @@ A quick run does steps 2 to 5 in one review, without subagents. It looks over ev
 ## Boundaries
 
 Review the named target. Access other checkouts, deployed settings, live databases, services, or remote hosts only with assignment authorization.
+Read related callers and requirements within that authorization. Save useful work for another scope as a follow-up.
 Keep records and scratch checks outside the target. Change its checkout, plan, or tracker only when implementation is requested.
 Use subagents for the map, design, and check steps, as below.
 Execute project code only with isolation that excludes credentials and unrelated data. A remote job runner alone is not isolation.
@@ -92,7 +93,7 @@ At the start of each of these steps, run `release --records "$records"`. It rele
    - Ask the user the merged questions, largest part first.
 
    Record each answer of the user in every row that it covers. Then submit the records.
-4. After the design subagent writes `design.md`, check it against the code yourself. For each finding, read the code that it cites. Correct or remove a finding that the code contradicts. Add the findings that it missed. In `## Parent review`, record what you confirmed, changed, and added.
+4. After the design subagent writes `design.md`, check the cited sources and code yourself. Apply [decide a candidate](guides/fixed-behavior.md#decide-a-candidate). Correct or remove findings that contradict the evidence. Add missed findings. In `## Parent review`, record what you confirmed, changed, and added.
 5. In attended mode, after the design subagent writes `design.md`, ask the user about each row of its `## Decisions`. Record each answer there. Set an accepted finding's decision to `autonomous`, and a rejected finding's rung to `keep`.
 6. When a record is written, record its execution. Run `submit --records "$records" --item <step>:<feature>`, such as `--item 2-map:F1`. For the design step, run `submit --records "$records"`.
 7. When the driver reports problems, send them to the same subagent to fix. Record the new attempt, then submit again.

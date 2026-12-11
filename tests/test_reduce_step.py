@@ -225,6 +225,7 @@ class ReduceStepTest(unittest.TestCase):
         self.assertEqual(self.planned("F1")[:len(EVERY_FEATURE) + 1], EVERY_FEATURE + ["unrelated-changes/hunk-that-does-not-serve-the-problem"])
         self.assertIn("### Check `unrelated-changes/hunk-that-does-not-serve-the-problem`", self.checks("F1"))
         packet = self.packet("F1")
+        self.assertIn(str(self.record("1-scope")), packet)
         self.assertIn("-    return 1\n+    return 2", packet)
         self.assertIn("Untracked new files, not in the diff: `new.py`", packet)
         self.assertNotIn("reduce-step", packet)
@@ -250,7 +251,7 @@ class ReduceStepTest(unittest.TestCase):
         packet = (self.records / "design.packet.md").read_text()
         self.assertIn("This run is in unattended mode.", packet)
         self.assertIn(f"- Scope record: {self.record('1-scope')}", packet)
-        self.assertIn("Record it in `## Leads` of your record, numbered from N1.", packet)
+        self.assertIn("`## Leads`, numbered from N1.", packet)
         self.assertIn(f"- Map record of F2: {self.record('2-map', 'F2')}", packet)
         self.assertIn("## Purpose\n<!-- One paragraph", packet)
         self.submit_design(["X1 | reuse | parity | autonomous | F1:B1; F2:B1 | app.py:2 | one owner for the return",
@@ -269,7 +270,7 @@ class ReduceStepTest(unittest.TestCase):
         self.assertIn(f"Checks file: {self.record('4-check', 'F1').with_suffix('.checks.md')}.\n", packet)
         self.assertIn("- L1 | F1 (duplicate) | duplicate return | app.py:2", packet)
         self.assertIn("Number your findings from X101.", packet)
-        self.assertIn("Record it in `## Leads` of your record, numbered from N101.", packet)
+        self.assertIn("`## Leads`, numbered from N101.", packet)
         self.assertNotIn("## Revisions", packet)  # only a plan run has reference revisions
         self.assertIn("## Other features\n\nOther reviewers check these features. Search them for an owner of the same work.\n\n- F2 | Other | app.py\n", packet)
         self.assertIn("## Design document", packet)
@@ -371,7 +372,8 @@ class ReduceStepTest(unittest.TestCase):
                                             "X101 | remove | intent | user | B1 | app.py:2 | remove the return"},
                                      "F2": {"every-feature/fresh-design":
                                             "X201 | simplify | parity | autonomous | B1 | app.py:1 | inline run"}},
-                                    {"F2": ["N201 | F1 | the mapper saw a second copy | app.py:2"]})
+                                    {"F2": ["N201 | F1 | the mapper saw a second copy | app.py:2",
+                                            "N202 | F2 | a baseline cleanup for a separate review | app.py:2"]})
         self.assertIn("=== Step 5-report |", output)
         review = self.records / "review.md"
         table = review.read_text()
@@ -385,9 +387,10 @@ class ReduceStepTest(unittest.TestCase):
         fill(self.record("5-report"), {"Whole-target findings": ["W1 | prevent | parity | autonomous | X101 | app.py:1 | share one owner"]})
         rejected = self.run_step("submit", ok=False).stderr
         self.assertIn("review.md has no report", rejected)
-        self.assertIn("`## Leads` has no row for these leads: N201.", rejected)
+        self.assertIn("`## Leads` has no row for these leads: N201, N202.", rejected)
         self.assertNotIn("Dispositions", rejected)  # only a plan run writes reduced copies
-        fill(self.record("5-report"), {"Leads": ["N201 | W1 | the shared owner removes it"]})
+        fill(self.record("5-report"), {"Leads": ["N201 | W1 | the shared owner removes it",
+                                                "N202 | follow-up | review the baseline owner after this change"]})
         edited = table.replace("| X101 | F1 | remove |", "| X101 | F1 | keep |")
         review.write_text(edited + "\nComplete. The review found two findings in two features. X101 removes the return, and X201 "
                           "inlines run. W1 shares one owner.\n\n## Decisions for you\n\nX101: remove the return?\n")
@@ -412,7 +415,9 @@ class ReduceStepTest(unittest.TestCase):
         git(self.target, "commit", "-qam", "inline run")
         fill(close, {"Applied findings": ["X999 | inline run"], "Verification": ["passed | fixture check"]})
         self.assertIn("X999", self.run_step("submit", ok=False).stderr)
-        close.write_text(close.read_text().replace("X999", "X201"))
+        close.write_text(close.read_text().replace("X999", "N202"))
+        self.assertIn("N202", self.run_step("submit", ok=False).stderr)
+        close.write_text(close.read_text().replace("N202", "N201"))
         self.assertIn("All steps are complete", self.run_step("submit").stdout)
         self.run_step("status", "--final")
         log = [json.loads(line) for line in (self.records / ".reduce-step/log.jsonl").read_text().splitlines()]
@@ -420,7 +425,7 @@ class ReduceStepTest(unittest.TestCase):
         evidence = log[-1]["close"]
         self.assertEqual(evidence["review"]["step"], "5-report")
         self.assertNotEqual(evidence["implementation"]["base"]["head"], evidence["implementation"]["result"]["head"])
-        self.assertEqual(evidence["applied"], {"X201": "inline run"})
+        self.assertEqual(evidence["applied"], {"N201": "inline run"})
         self.assertEqual(evidence["verification"], {"status": "passed", "evidence": "fixture check"})
 
     def test_plan_run_names_its_revisions_and_places_each_finding(self):
@@ -436,7 +441,8 @@ class ReduceStepTest(unittest.TestCase):
         for feature in ("F1", "F2"):
             fill(self.record("2-map", feature), {"Requirements": ["R1 | accepted | run returns 1 | app.py:2"]})
             self.run_step("submit", "--item", f"2-map:{feature}")
-        self.submit_design(["X1 | reuse | parity | autonomous | F1:R1; F2:R1 | app.py:2 | one owner for the return"])
+        self.submit_design(["X1 | reuse | parity | autonomous | F1:R1; F2:R1 | app.py:2 | one owner for the return",
+                            "X2 | simplify | parity | autonomous | F1:R1 | app.py:2 | separate baseline cleanup"])
         packet = self.packet("F1")
         self.assertIn("Code that exists only at a reference revision is not in the baseline: using it is a port, not reuse.", packet)
         self.assertIn("- reference | app | 0000000 | an old build to port from", packet)
@@ -448,11 +454,16 @@ class ReduceStepTest(unittest.TestCase):
         review.write_text(review.read_text() + "\nComplete. The review found two findings that change the plan: X1 gives the return "
                           "one owner, and X101 drops it. The reduced plan applies both.\n")
         rejected = self.run_step("submit", ok=False).stderr
-        self.assertIn("`## Dispositions` has no row for these findings: X1, X101.", rejected)  # X201 keeps its unit
-        fill(report, {"Dispositions": ["X1 | applied | reduced-plan.md, Phase 1", "X101 | applied | Phase 2 of `reduced-plan.md`."]})
+        self.assertIn("`## Dispositions` has no row for these findings: X1, X2, X101.", rejected)  # X201 keeps its unit
+        fill(report, {"Dispositions": ["X1 | applied | reduced-plan.md, Phase 1", "X101 | applied | Phase 2 of `reduced-plan.md`.",
+                                       "X2 | follow-up | review the baseline helper after this plan"]})
         self.assertIn("these applied findings name no reduced copy that exists: X1, X101.", self.run_step("submit", ok=False).stderr)
         (self.records / "reduced-plan.md").write_text("Status: proposal, not accepted\n")
         self.assertIn("=== Step 6-close |", self.run_step("submit").stdout)
+        fill(self.record("6-close"), {})
+        self.assertIn("All steps are complete", self.run_step("submit").stdout)
+        log = [json.loads(line) for line in (self.records / ".reduce-step/log.jsonl").read_text().splitlines()]
+        self.assertEqual(log[-1]["close"]["review"]["applicable_ids"], ["X1", "X101"])
 
     def test_attended_run_in_the_runs_folder_uses_the_configured_models(self):
         result = subprocess.run([sys.executable, str(self.script), "start", "--playbook", "codebase", "--mode", "attended",
