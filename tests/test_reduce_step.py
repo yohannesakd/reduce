@@ -390,10 +390,13 @@ class ReduceStepTest(unittest.TestCase):
         self.assertIn("`## Leads` has no row for these leads: N201, N202.", rejected)
         self.assertNotIn("Dispositions", rejected)  # only a plan run writes reduced copies
         fill(self.record("5-report"), {"Leads": ["N201 | W1 | the shared owner removes it",
-                                                "N202 | follow-up | review the baseline owner after this change"]})
+                                                "N202 | follow-up | review the baseline owner after this change",
+                                                "N203 | X201 | shares the same cause as X201"]})
         edited = table.replace("| X101 | F1 | remove |", "| X101 | F1 | keep |")
-        review.write_text(edited + "\nComplete. The review found two findings in two features. X101 removes the return, and X201 "
-                          "inlines run. W1 shares one owner.\n\n## Decisions for you\n\nX101: remove the return?\n")
+        review.write_text(edited + "\nComplete. X101 removes the return when approved. W1 shares one owner across both features. "
+                          "The later simplification has a separate trigger.\n\n## Follow-up\n\n"
+                          "- X201 | app.py:1 | one owner for run | revisit when both callers change\n\n"
+                          "## Decisions for you\n\nX101: remove the return?\n")
         self.assertIn("=== Step 6-close |", self.run_step("submit").stdout)
         final = review.read_text()
         self.assertIn("| X101 | F1 | remove |", final)
@@ -415,9 +418,11 @@ class ReduceStepTest(unittest.TestCase):
         git(self.target, "commit", "-qam", "inline run")
         fill(close, {"Applied findings": ["X999 | inline run"], "Verification": ["passed | fixture check"]})
         self.assertIn("X999", self.run_step("submit", ok=False).stderr)
-        close.write_text(close.read_text().replace("X999", "N202"))
-        self.assertIn("N202", self.run_step("submit", ok=False).stderr)
-        close.write_text(close.read_text().replace("N202", "N201"))
+        invalid = close.read_text()
+        for finding in ("N202", "X201", "N203"):
+            close.write_text(invalid.replace("X999", finding))
+            self.assertIn(f"Invalid applied finding {finding}", self.run_step("submit", ok=False).stderr)
+        close.write_text(invalid.replace("X999", "N201"))
         self.assertIn("All steps are complete", self.run_step("submit").stdout)
         self.run_step("status", "--final")
         log = [json.loads(line) for line in (self.records / ".reduce-step/log.jsonl").read_text().splitlines()]
@@ -560,14 +565,18 @@ class ReduceStepTest(unittest.TestCase):
         topics = [line[len("- `"):].partition("`")[0] for line in packet.partition("## Topics to look over")[2].splitlines()
                   if line.startswith("- `")]
         text = review.read_text().replace("## Intent\n", "## Intent\nrun gives callers a value.\n")
-        text = text.replace("## From scratch\n", "## From scratch\nOne function.\n").replace("## Report\n", "## Report\nComplete. X1.\n")
-        review.write_text(text.replace("## Checks\n", "## Checks\n- open-review | X1 | app.py:2 | asked what the target needs\n" + "".join(
-            f"- {topic} | absent | app.py:1 | no pattern appears\n" for topic in topics if topic != "unused-code")))
+        text = text.replace("## From scratch\n", "## From scratch\nOne function.\n")
+        text = text.replace("## Report\n", "## Report\nComplete. No current change.\n")
+        text = text.replace("## Checks\n", "## Checks\n- open-review | X1 | app.py:2 | asked what the target needs\n" + "".join(
+            f"- {topic} | absent | app.py:1 | no pattern appears\n" for topic in topics if topic != "unused-code"))
+        review.write_text(text + "\n## Follow-up\n\n- X1 | app.py:2 | drop an unused result | revisit when the caller moves\n")
         self.assertIn("successful packet attempt", self.run_step("submit", ok=False).stderr)
         self.run_step("record-packet", "--item", "2-quick", "--attempt", "fixture:quick", "--outcome", "succeeded",
                       "--model-unavailable", "parent harness omitted actual model", "--evidence", "fixture parent response")
         self.assertIn("=== Step 6-close |", self.run_step("submit").stdout)
         self.assertEqual([row["id"] for row in json.loads(self.run_step("findings").stdout)], ["X1"])
+        state = json.loads((self.records / ".reduce-step/state.json").read_text())
+        self.assertEqual(state["review"]["applicable_ids"], [])
 
     def test_retrospective_finds_the_sessions_and_the_subagent_of_each_packet(self):
         home = self.records.parent / "home"

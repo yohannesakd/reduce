@@ -50,7 +50,7 @@ Write the reply in the record file that the packet names. Keep its three heading
 - Entry IDs come from the map record. Separate several with `;`. Locations are `path:line` or `path:start-end` in the target.
 - An `absent` line still names the place where you looked. A skipped check and a clean check must look different.
 
-`## Leads` has one line for each lead, numbered from the ID that the packet gives. Use it for delivery gaps, suspected defects, and useful follow-ups. For a follow-up, state the benefit and when to revisit it. Leave it empty when you have no lead:
+`## Leads` has one line for each lead, numbered from the ID that the packet gives. Use it for delivery gaps, suspected defects, and useful follow-ups. Apply [decide a candidate](../guides/fixed-behavior.md#decide-a-candidate) to work worth saving for later. Give each follow-up its location, benefit, and revisit condition. Leave it empty when you have no lead:
 
 ```text
 - N<n> | <feature ID> | <lead> | <path:line>

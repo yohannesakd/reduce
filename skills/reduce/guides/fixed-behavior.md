@@ -15,7 +15,7 @@ A replacement that runs in another place needs a run there when it reads the use
 Intent reductions change behavior on purpose. Report them separately, with the behavior they change and the owner who decides.
 A contingent reduction removes an `incidental` result, or depends on an owner's answer. It is an intent reduction.
 Decide small parity wins yourself. Ask the design questions only in attended mode, in the design step. Escalate other intent reductions and critical areas to the user as questions at the end of the review; do not stop the run for them.
-When implementation is requested, apply `autonomous` findings. Apply `user` findings only after the user decides.
+When implementation is requested, apply the current `autonomous` recommendations. Apply current `user` recommendations only after the user decides.
 
 ## Decide a candidate
 
@@ -29,7 +29,10 @@ Read the applicable workspace rule before changing a layer, release step, config
 - If a proposal would change a required result or settled decision, keep that result. Look for a smaller way to deliver it.
   Reopen a decision only when the owner asks or new evidence puts it in conflict with a requirement.
 - If the deciding evidence is missing, record the candidate as `unresolved` and name the check. Carry required results into every sketch.
-- If a useful change belongs to later work, record a follow-up with its location, benefit and revisit condition. Leave it out of the current changes.
+- Compare the smallest sufficient change with the broader proposal. Name what disappears, which callers or contracts change, and what the gain buys.
+- Save a follow-up when the change has a concrete benefit but its cost exceeds what this run gains. This also applies inside the target.
+  Name the location, benefit, and condition that would make it worth doing. For example, revisit a shared fetch when its callers need the same change.
+  Use a lead when you find the opportunity. If it already has a finding ID, carry that ID into the report's follow-up list.
 
 Before removing a test, name the regression the test catches and the check that still catches it.
 Shared setup can be reduced while each distinct assertion and scenario remains.

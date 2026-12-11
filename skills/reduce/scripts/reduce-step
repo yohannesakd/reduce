@@ -408,16 +408,19 @@ class Run:
 
     def seal_review(self, step, source):
         record = self.record_path(step, None)
-        paths = {record, self.records / "review.md"}
+        review = self.records / "review.md"
+        deferred = {named(row[0]) for row in self.rows(review, "Follow-up")}
         findings = {named(row["id"]) for row in self.finding_rows()
                     if named(row["rung"]).lower() not in ("keep", "unresolved") and named(row["id"]) != "none"}
+        findings -= deferred
         if self.playbook == "plan":
             findings &= {named(row[0]) for row in self.rows(record, "Dispositions")
                          if len(row) > 1 and named(row[1]).lower() == "applied"}
         leads = {named(row[0]) for row in self.rows(record, "Leads")
-                 if len(row) > 1 and re.fullmatch(r"N\d+", named(row[0])) and named(row[1]) in findings}
+                 if len(row) > 1 and re.fullmatch(r"N\d+", named(row[0])) and named(row[1]) in findings
+                 and named(row[0]) not in deferred}
         return {"step": step, "source": source, "snapshot": self.state["snapshot"],
-                "files": {path.name: sha256(path.read_bytes()) for path in sorted(paths)},
+                "files": {path.name: sha256(path.read_bytes()) for path in sorted({record, review})},
                 "applicable_ids": sorted(findings | leads)}
 
     def accepted_review(self):

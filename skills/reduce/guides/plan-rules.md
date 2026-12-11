@@ -129,8 +129,8 @@ Write a reduced copy of each changed plan document, named `reduced-<file name>`:
 - After any front matter, start with `Status: proposal, not accepted`, the original path and revision or content hash, the baseline revisions, and the path of `review.md`.
 - Keep the original format, headings, and requirement and QA IDs, so the copy reads as a normal plan.
   When a result removes a whole section, keep its heading with one line that names the removed units and links their rows in `review.md`.
-- Apply every result except contingent reductions. Change an `unresolved` unit only after its question is answered, and link its row in `Questions`.
-- In the report record's `## Dispositions`, give each finding whose rung is not `keep` one row. Use `applied` with the copy and heading, `contingent` with its question, or `unresolved` with its missing evidence. Use `follow-up` for worthwhile work outside this plan and record when to revisit it. Use `rejected` with the reason when the finding does not hold. The driver checks that each finding has a row and each applied row names a reduced copy.
+- Apply the findings marked `applied` in `## Dispositions`. Change an `unresolved` unit only after its question is answered, and link its row in `Questions`.
+- In the report record's `## Dispositions`, give each finding whose rung is not `keep` one row. Use `applied` with the copy and heading, `contingent` with its question, or `unresolved` with its missing evidence. Use `follow-up` for worthwhile work that can wait, even inside the target. Add it to the report's `## Follow-up` with its location, benefit, and revisit condition. Use `rejected` with the reason when the finding does not hold. The driver checks that each finding has a row and each applied row names a reduced copy.
 - Point links between changed documents to their reduced copies. Rewrite other relative links to reach the same targets.
 - Order phases so each leaves a working, verifiable result. Put units that must change together in one phase.
   Without phases, add an order only when units must change in sequence.

@@ -37,7 +37,7 @@ Take every reference into account, but not in depth: look over each one, and dec
     - `intent`: it removes or changes a result on purpose. Name the entry IDs.
     - `autonomous`: it keeps every required and incidental result, stays within one owner, is easy to undo, and has source or scratch proof. A finding of 2.5 can also be `autonomous`.
     - `user`: it has the effect `intent`, changes an interface, contract, stored data, security, operations, or a visible result, spans owners, or is costly or hard to undo when wrong.
-12. **2.12** In `## Report`, give the verdict and material coverage limits. List the strongest parity and intent findings by ID. Report delivery gaps with their source and affected path. Use `### Follow-up` for useful work outside this review, with its location, benefit and revisit condition. List contingent reductions with their deciding evidence, suspected defects, and rule leads. End with the open decisions for the user.
+12. **2.12** In `## Report`, give the verdict and material coverage limits. List the strongest parity and intent findings by ID. Report delivery gaps with their source and affected path. List contingent reductions with their deciding evidence, suspected defects, and rule leads. End the report with the open decisions for the user. Add `## Follow-up` for worthwhile later work. Give each entry its location, benefit, and revisit condition. For an existing finding, use `- <finding ID> | <location> | <benefit> | <revisit condition>`. The driver excludes that ID from close. Leave follow-ups out of the current recommendations and decisions.
 
 ## Record lines
 
