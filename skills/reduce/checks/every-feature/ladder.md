@@ -8,8 +8,8 @@ Then take each part. Answer the questions of each rung in order, from `remove` d
 | Rung | Questions |
 |---|---|
 | `remove` | Which preserved result or structural benefit needs it? Which caller or test proves this? Does the complexity reappear in the callers when it goes? Does compatibility serve a concrete contract, audit need, or instruction? |
-| `prevent` | Can a fix upstream remove the symptom? Can validation at the entry point or a type remove the checks inside? Does the design create the need because it cannot express the requirement? |
-| `reuse` | Does existing code, the framework, or a dependency already own this responsibility? Can the callers move to one path, so that the old path goes in the same change? |
+| `prevent` | Can an upstream fix, entry check, or type remove the need? When does the guarantee hold, and can it expire before a write or publish? Can the design express the requirement directly? |
+| `reuse` | Does existing code, the framework, or a dependency own this work? What can callers share while keeping their distinct behavior? What can go in the same change? |
 | `simplify` | Does it add a concept, layer, branch, or state that the `required` behavior does not need? Can a restructure make it smaller without less meaning? |
 | `keep` | Every rung above fails with evidence that is specific to this feature or part. |
 | `unresolved` | Name the missing evidence and the check that decides it. |
